@@ -69,6 +69,14 @@
       color: #fff;
       width: 100%;
     }
+    #camera-select {
+      font-size: 1rem;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--muted);
+    }
     #identify:disabled {
       opacity: 0.6;
     }
@@ -83,6 +91,7 @@
 <body>
   <h1>Bird ID</h1>
   <video id="camera" playsinline muted autoplay></video>
+  <select id="camera-select" hidden></select>
   <div id="status">Point the camera at a bird</div>
   <button id="identify" disabled>Identify bird</button>
   <p class="note">Needs camera access and an internet connection to load the model.</p>

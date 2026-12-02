@@ -108,19 +108,90 @@ worker.onmessage = (event) => {
   }
 };
 
-async function startCamera() {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: "environment" } },
-    audio: false,
-  });
+const cameraSelect = document.getElementById("camera-select");
+const brightnessCanvas = document.createElement("canvas");
+brightnessCanvas.width = 16;
+brightnessCanvas.height = 16;
+const brightnessContext = brightnessCanvas.getContext("2d", { willReadFrequently: true });
+let currentStream = null;
+let blackChecks = 0;
+let showingBlackWarning = false;
+
+async function startCamera(deviceId) {
+  if (currentStream) {
+    currentStream.getTracks().forEach((track) => track.stop());
+  }
+  const videoConstraints = deviceId
+    ? { deviceId: { exact: deviceId } }
+    : { facingMode: { ideal: "environment" } };
+  const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+  currentStream = stream;
   video.srcObject = stream;
   await video.play();
   cameraReady = true;
+  blackChecks = 0;
+  showingBlackWarning = false;
   if (modelReady) {
     showStatus("Point the camera at a bird");
   }
   updateButton();
+  await listCameras();
 }
+
+// Fill the dropdown with every camera and select the one in use.
+async function listCameras() {
+  const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+    (device) => device.kind === "videoinput"
+  );
+  const inUse = currentStream.getVideoTracks()[0].getSettings().deviceId;
+
+  cameraSelect.innerHTML = "";
+  devices.forEach((device, index) => {
+    const option = document.createElement("option");
+    option.value = device.deviceId;
+    option.textContent = device.label || `Camera ${index + 1}`;
+    cameraSelect.appendChild(option);
+  });
+  cameraSelect.value = inUse;
+  cameraSelect.hidden = devices.length < 2;
+}
+
+// True if the current picture is almost completely black.
+function pictureIsBlack() {
+  if (video.readyState < 2) {
+    return false;
+  }
+  brightnessContext.drawImage(video, 0, 0, 16, 16);
+  const pixels = brightnessContext.getImageData(0, 0, 16, 16).data;
+  let total = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    total += pixels[i] + pixels[i + 1] + pixels[i + 2];
+  }
+  return total / (16 * 16 * 3) < 5;
+}
+
+// Once a second, check the picture. If it stays black, suggest another camera.
+setInterval(() => {
+  if (!cameraReady || busy) {
+    return;
+  }
+  blackChecks = pictureIsBlack() ? blackChecks + 1 : 0;
+  if (blackChecks >= 5 && !showingBlackWarning) {
+    showingBlackWarning = true;
+    showStatus("The picture is black. Choose another camera above.");
+  } else if (blackChecks === 0 && showingBlackWarning) {
+    showingBlackWarning = false;
+    showStatus("Point the camera at a bird");
+  }
+}, 1000);
+
+cameraSelect.addEventListener("change", async () => {
+  try {
+    await startCamera(cameraSelect.value);
+  } catch (error) {
+    showStatus(cameraErrorMessage(error));
+  }
+});
 
 function cameraErrorMessage(error) {
   if (error.name === "NotAllowedError" || error.name === "SecurityError") {
