@@ -10,6 +10,11 @@ const BACKGROUND_LABEL = "background";
 const video = document.getElementById("camera");
 const button = document.getElementById("identify");
 const status = document.getElementById("status");
+const uploadButton = document.getElementById("upload-button");
+const uploadInput = document.getElementById("upload");
+const preview = document.getElementById("preview");
+const backButton = document.getElementById("back-to-camera");
+let previewing = false;
 const captureCanvas = document.createElement("canvas");
 captureCanvas.width = INPUT_SIZE;
 captureCanvas.height = INPUT_SIZE;
@@ -39,10 +44,12 @@ function showStatus(message) {
   status.textContent = message;
 }
 
-// The button works only when the model and the camera are both ready.
+// The camera button works only when the model and the camera are both ready.
+// Upload needs only the model.
 function updateButton() {
   button.disabled = busy || !(modelReady && cameraReady);
   button.textContent = busy ? "Identifying..." : "Identify bird";
+  uploadButton.disabled = busy || !modelReady;
 }
 
 function setBusy(value) {
@@ -50,9 +57,10 @@ function setBusy(value) {
   updateButton();
 }
 
-function frameToRgb() {
-  // Squash the whole frame to a square, the same as the Python app does.
-  captureContext.drawImage(video, 0, 0, video.videoWidth, video.videoHeight, 0, 0, INPUT_SIZE, INPUT_SIZE);
+// Squash any picture (camera frame or uploaded photo) to a square, the same
+// as the Python app does, and return its RGB bytes.
+function toRgb(source, width, height) {
+  captureContext.drawImage(source, 0, 0, width, height, 0, 0, INPUT_SIZE, INPUT_SIZE);
 
   const rgba = captureContext.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE).data;
   const rgb = new Uint8Array(INPUT_SIZE * INPUT_SIZE * 3);
@@ -64,6 +72,13 @@ function frameToRgb() {
   return rgb;
 }
 
+function classify(source, width, height) {
+  setBusy(true);
+  showStatus("Identifying...");
+  const rgb = toRgb(source, width, height);
+  worker.postMessage({ type: "classify", size: INPUT_SIZE, rgb: rgb.buffer }, [rgb.buffer]);
+}
+
 function identify() {
   if (busy) {
     return;
@@ -72,11 +87,7 @@ function identify() {
     showStatus("Camera not ready yet");
     return;
   }
-
-  setBusy(true);
-  showStatus("Identifying...");
-  const rgb = frameToRgb();
-  worker.postMessage({ type: "classify", size: INPUT_SIZE, rgb: rgb.buffer }, [rgb.buffer]);
+  classify(video, video.videoWidth, video.videoHeight);
 }
 
 worker.onmessage = (event) => {
@@ -172,7 +183,7 @@ function pictureIsBlack() {
 
 // Once a second, check the picture. If it stays black, suggest another camera.
 setInterval(() => {
-  if (!cameraReady || busy) {
+  if (!cameraReady || busy || previewing) {
     return;
   }
   blackChecks = pictureIsBlack() ? blackChecks + 1 : 0;
@@ -202,6 +213,43 @@ function cameraErrorMessage(error) {
   }
   return `Could not start the camera: ${error.message}`;
 }
+
+function showPreview(show) {
+  previewing = show;
+  video.hidden = show;
+  cameraSelect.hidden = show || cameraSelect.options.length < 2;
+  preview.hidden = !show;
+  backButton.hidden = !show;
+  uploadButton.hidden = show;
+}
+
+uploadButton.addEventListener("click", () => uploadInput.click());
+
+uploadInput.addEventListener("change", async () => {
+  const file = uploadInput.files[0];
+  uploadInput.value = "";
+  if (!file || busy) {
+    return;
+  }
+
+  preview.src = URL.createObjectURL(file);
+  try {
+    await preview.decode();
+  } catch (error) {
+    showStatus("That file is not a picture I can read. Try a JPEG or PNG.");
+    return;
+  }
+  showPreview(true);
+  classify(preview, preview.naturalWidth, preview.naturalHeight);
+});
+
+backButton.addEventListener("click", () => {
+  if (busy) {
+    return;
+  }
+  showPreview(false);
+  showStatus(cameraReady ? "Point the camera at a bird" : "Starting camera...");
+});
 
 async function main() {
   showStatus("Loading model and starting camera...");

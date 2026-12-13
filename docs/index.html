@@ -69,6 +69,26 @@
       color: #fff;
       width: 100%;
     }
+    #preview {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      object-fit: contain;
+      border-radius: 12px;
+      background: #000;
+    }
+    button.secondary {
+      font-size: 1.05rem;
+      padding: 12px;
+      border: 2px solid var(--accent);
+      border-radius: 12px;
+      background: transparent;
+      color: var(--accent);
+      width: 100%;
+    }
+    button.secondary:disabled {
+      opacity: 0.5;
+    }
     #camera-select {
       font-size: 1rem;
       padding: 8px;
@@ -91,9 +111,13 @@
 <body>
   <h1>Bird ID</h1>
   <video id="camera" playsinline muted autoplay></video>
+  <img id="preview" alt="Photo to identify" hidden>
   <select id="camera-select" hidden></select>
   <div id="status">Point the camera at a bird</div>
   <button id="identify" disabled>Identify bird</button>
+  <button id="upload-button" class="secondary" disabled>Upload a photo</button>
+  <input id="upload" type="file" accept="image/*" hidden>
+  <button id="back-to-camera" class="secondary" hidden>Back to camera</button>
   <p class="note">Needs camera access and an internet connection to load the model.</p>
   <script src="app.js"></script>
 </body>
