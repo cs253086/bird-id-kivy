@@ -119,6 +119,17 @@ worker.onmessage = (event) => {
   }
 };
 
+// If the worker's scripts fail to load, the model never reports ready.
+// Say so, instead of leaving the buttons silently disabled.
+let modelLoadFailed = false;
+
+worker.onerror = (event) => {
+  event.preventDefault();
+  modelLoadFailed = true;
+  showStatus("Could not load the model. Check the internet connection, then reload the page.");
+  setBusy(false);
+};
+
 const cameraSelect = document.getElementById("camera-select");
 const brightnessCanvas = document.createElement("canvas");
 brightnessCanvas.width = 16;
@@ -267,7 +278,10 @@ async function main() {
   try {
     await startCamera();
   } catch (error) {
-    showStatus(cameraErrorMessage(error));
+    // Keep the model message if the model failed; it matters more.
+    if (!modelLoadFailed) {
+      showStatus(cameraErrorMessage(error));
+    }
     updateButton();
   }
 }
