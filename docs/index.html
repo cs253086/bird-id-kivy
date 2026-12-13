@@ -119,6 +119,7 @@
   <input id="upload" type="file" accept="image/*" hidden>
   <button id="back-to-camera" class="secondary" hidden>Back to camera</button>
   <p class="note">Needs camera access and an internet connection to load the model.</p>
-  <script src="app.js"></script>
+  <!-- The version number forces browsers to fetch the current app.js, not a cached copy. -->
+  <script src="app.js?v=3"></script>
 </body>
 </html>
